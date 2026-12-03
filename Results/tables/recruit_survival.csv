@@ -1,0 +1,4 @@
+population,recruit_threshold,recruit_surv_mean,recruit_surv_lo,recruit_surv_hi,n_obs,n_surv
+G. montagnei 27m,4,0.7543859649122807,0.6358157483491618,0.8560668878356037,55,42
+G. montagnei 50m,4,0.75,0.6136917881604167,0.8648140497114691,42,32
+E. zosteroides 50m,4,0.75,0.4212768029568048,0.9633074338239145,6,5

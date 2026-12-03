@@ -1,0 +1,810 @@
+---
+title: "Supplementary Material"
+subtitle: "Long-term population dynamics and recruitment limitation in deep-water Mediterranean macroalgal forests"
+author: "Enric Sala, Emma Cebrian, Joaquim Garrabou, Bernat Hereu, Pol Capdevila, David Diaz, Simone Mariani, Laura Navarro, Boris Weitzmann, Mikel Zabala, Enric Ballesteros"
+date: "`r format(Sys.Date(), '%d %B %Y')`"
+output:
+  pdf_document:
+    latex_engine: xelatex
+    number_sections: true
+    toc: true
+    toc_depth: 2
+    fig_caption: true
+geometry: margin=2.2cm
+fontsize: 10.5pt
+header-includes:
+  - \usepackage{booktabs}
+  - \usepackage{float}
+  - \usepackage{tocloft}
+  - \setlength{\cftsecnumwidth}{2.6em}
+  - \setlength{\cftsubsecnumwidth}{3.3em}
+  - \renewcommand{\thefigure}{S\arabic{figure}}
+  - \renewcommand{\thetable}{S\arabic{table}}
+  - \renewcommand{\thesection}{S\arabic{section}}
+  - \usepackage{tabularx}
+  - \usepackage{xltabular}
+  - \newcolumntype{L}{>{\raggedright\arraybackslash}X}
+  - \newcolumntype{R}{>{\raggedleft\arraybackslash}X}
+  - \usepackage{caption}
+  - \captionsetup{labelsep=period, labelfont=bf, font=small, justification=raggedright, singlelinecheck=false}
+params:
+  rerun: false          # TRUE reruns Code/RunAll.R before knitting (hours)
+  refit_models: false   # with rerun = TRUE, also refits the brms vital-rate models
+  show_code: false      # TRUE prints the R code in the PDF
+---
+
+```{r setup, include = FALSE}
+# ---------------------------------------------------------------------------
+# Supplementary Material of "Long-term population dynamics in deep-water
+# Mediterranean macroalgal forests".
+# Knit from RStudio (Knit button) or with
+#   rmarkdown::render("Supplementary/supplementary_material.Rmd")
+# from the project root. By default it READS the results written by the
+# scripts in Code/ (see Code/RunAll.R); every number in the text is computed
+# here from those files, so the document updates itself after a rerun.
+# Needs: tidyverse, brms, loo, knitr, kableExtra, rstan, readxl and a LaTeX
+# installation (e.g. install.packages("tinytex"); tinytex::install_tinytex()).
+# ---------------------------------------------------------------------------
+root <- if (dir.exists("Results")) normalizePath(".") else normalizePath("..")
+knitr::opts_knit$set(root.dir = root)
+knitr::opts_chunk$set(echo = params$show_code, message = FALSE, warning = FALSE,
+                      fig.align = "center", fig.pos = "H", out.extra = "",
+                      out.width = "100%")
+options(knitr.kable.NA = "", dplyr.summarise.inform = FALSE)
+```
+
+```{r packages}
+suppressPackageStartupMessages({
+  library(tidyverse); library(brms); library(loo); library(knitr); library(kableExtra)
+})
+# The saved brms models store their posterior as rstan 'stanfit' objects (even
+# though they were fitted with cmdstanr), so rstan must be loaded to read them.
+# loadNamespace() loads it without attaching it (no masking of loo/tidyr) and,
+# unlike the implicit load inside brms, reports the real error if loading fails.
+invisible(loadNamespace("rstan"))
+theme_set(theme_minimal(base_size = 10) +
+            theme(panel.grid.minor = element_blank(),
+                  axis.line = element_line(colour = "grey30", linewidth = .3)))
+sp_col <- c("G. montagnei 27m" = "#9B6FE8", "G. montagnei 50m" = "#4E19B0",
+            "E. zosteroides 50m" = "#B0A707")
+```
+
+```{r rerun, eval = params$rerun}
+REFIT_MODELS <- params$refit_models
+KNIT_SUPPLEMENT <- FALSE   # the runner would otherwise knit this document again
+source("Code/RunAll.R", local = new.env())
+```
+
+```{r helpers}
+# Formatting helpers --------------------------------------------------------
+f  <- function(x, d = 2) formatC(x, format = "f", digits = d)
+ci <- function(est, lo, hi, d = 2) sprintf("%s [%s, %s]", f(est, d), f(lo, d), f(hi, d))
+pc <- function(x, d = 0) paste0(f(100 * x, d), "%")
+# A value that is missing because a script has not been run yet prints as a
+# visible placeholder instead of stopping the knit.
+safe <- function(expr, script = "the pipeline") {
+  tryCatch(expr, error = function(e) "[not available]")
+}
+have <- function(path) file.exists(file.path(root, path))
+note_missing <- function(path = NULL, script = NULL)
+  cat("\n*[Not available.]*\n\n")
+# every table spans the text width with the same font size. kable() writes
+# a tabular (or longtable); it is turned into tabularx (or xltabular). Column
+# widths are proportional to the longest entry of each column, so short columns
+# do not wrap; L = left-aligned text, R = right-aligned numbers.
+tab <- function(df, caption, digits = 2, label = NULL, longtable = FALSE, escape = TRUE, ...) {
+  if (!is.null(label)) caption <- paste0("\\label{", label, "}", caption)
+  # Populations always in the order of the main text: G. montagnei 27 m, G. montagnei 50 m, E. zosteroides.
+  if ("Population" %in% names(df) && all(nzchar(as.character(df$Population)))) {
+    pop_rank <- ifelse(grepl("zoster", df$Population), 3, ifelse(grepl("27", df$Population), 1, 2))
+    df <- df[order(pop_rank), , drop = FALSE]
+  }
+  k <- as.character(kable(df, format = "latex", booktabs = TRUE, caption = caption, digits = digits, label = NA,
+                          linesep = "", longtable = longtable, escape = escape, ...))
+  re <- "\\\\begin\\{(tabular|longtable)\\}(\\[[a-z]\\])?\\{([^}]*)\\}"
+  m <- regmatches(k, regexec(re, k))[[1]]
+  al <- strsplit(gsub("[^lcr]", "", m[4]), "")[[1]]
+  # Width of each column: longest cell (numbers rounded as printed) or longest header word.
+  wid <- vapply(seq_along(df), function(j) {
+    x <- df[[j]]
+    d <- digits[min(j, length(digits))]; if (!is.numeric(d) || is.na(d) || d < 0) d <- 0
+    x <- if (is.numeric(x)) formatC(round(x, d), format = "f", digits = d) else as.character(x)
+    max(nchar(c(x[!is.na(x)], "")), nchar(strsplit(names(df)[j], " ")[[1]]), 6)
+  }, numeric(1))
+  w <- pmin(wid, 45); w <- w / mean(w)
+  spec <- paste0(sprintf(">{\\hsize=%.3f\\hsize%s\\arraybackslash}X", w,
+                         ifelse(al == "r", "\\raggedleft", "\\raggedright")), collapse = "")
+  # Greek letters in the header row.
+  hdr <- regmatches(k, regexpr("\\\\toprule\n[^\n]*\n", k))
+  if (length(hdr)) {
+    h2 <- gsub("\\bDelta ", "$\\\\Delta$", hdr, perl = TRUE)
+    h2 <- gsub("\\blambda\\b", "$\\\\lambda$", h2, perl = TRUE)
+    h2 <- gsub("\\btau\\b", "$\\\\tau$", h2, perl = TRUE)
+    k <- sub(hdr, h2, k, fixed = TRUE)
+  }
+  if (m[2] == "tabular") {
+    k <- sub(m[1], paste0("\\begin{tabularx}{\\textwidth}{", spec, "}"), k, fixed = TRUE)
+    k <- sub("\\end{tabular}", "\\end{tabularx}", k, fixed = TRUE)
+    k <- sub("\\begin{table}", "\\begin{table}[H]\n\\footnotesize", k, fixed = TRUE)
+  } else {
+    k <- sub(m[1], paste0("\\begin{xltabular}{\\textwidth}{", spec, "}"), k, fixed = TRUE)
+    k <- sub("\\end{longtable}", "\\end{xltabular}", k, fixed = TRUE)
+    # Raw-LaTeX fence: without it pandoc prints the lone "{" and "}" as text.
+    k <- paste0("\n```{=latex}\n{\\footnotesize\n", k, "\n}\n```\n")
+  }
+  structure(k, class = "suppl_tab")
+}
+print.suppl_tab <- function(x, ...) cat(x, "\n\n")
+# Figures are copied next to this file, so LaTeX never sees the spaces in the
+# project path.
+fig_dir <- file.path(knitr::current_input(dir = TRUE) |> dirname(), "figs_supp")
+if (!length(fig_dir) || is.na(fig_dir)) fig_dir <- file.path(root, "Supplementary", "figs_supp")
+dir.create(fig_dir, showWarnings = FALSE)
+show_fig <- function(path) {
+  dest <- file.path(fig_dir, basename(path))
+  file.copy(file.path(root, path), dest, overwrite = TRUE)
+  # error = FALSE: root.dir is the project root, but LaTeX looks for the file
+  # next to the .tex, i.e. in supplement/figs_supp (fix of 27 Sep 2026)
+  knitr::include_graphics(file.path("figs_supp", basename(path)), error = FALSE)
+}
+pop_lab <- c(spinosa = "G. montagnei 50m", spinosa27 = "G. montagnei 27m",
+             zosteroides = "E. zosteroides 50m")
+```
+
+```{r load-models}
+models_file <- "Results/models/demographic_models.RData"
+have_models <- have(models_file)
+if (have_models) load(models_file)
+g27_fe  <- if (have_models) fixef(mgrowth_sp27) else NULL
+g27_txt <- safe(ci(g27_fe["size", "Estimate"], g27_fe["size", "Q2.5"], g27_fe["size", "Q97.5"], 3))
+g27_eq  <- safe(f(g27_fe["Intercept", "Estimate"] / (1 - g27_fe["size", "Estimate"]), 0))
+```
+
+```{r juveniles}
+# estimates, counted as in Code/VitalRateModels.R (consecutive years 1999-2005).
+juv_txt <- list(sp = "[not available]", z = "[not available]")
+juv_txt <- tryCatch({
+  jv <- readxl::read_excel(file.path(root, "Data/cleared_quadrats_27m_1999_2015.xls"), sheet = "C. spinosa joves 2015")
+  yrs <- as.character(1999:2005)
+  juv <- function(sp) {
+    d <- jv[jv$Especie == sp, ]
+    tr <- map_dfr(seq_len(length(yrs) - 1), function(i)
+      tibble(id = seq_len(nrow(d)),
+             size = suppressWarnings(as.numeric(d[[yrs[i]]])),
+             nxt  = suppressWarnings(as.numeric(d[[yrs[i + 1]]]))))
+    tr <- tr |> filter(!is.na(size), size < 4)
+    sprintf("%d intervals from %d individuals, of which %d survived", nrow(tr), n_distinct(tr$id), sum(!is.na(tr$nxt)))
+  }
+  list(sp = juv("spinosa"), z = juv("zosteroides"))
+}, error = function(e) juv_txt)
+```
+
+# Overview
+
+This Supplementary Material provides additional details on the methods and results presented in the main text. All the numbers, tables and figures reported here derive from the same analyses as those of the main text.
+
+We monitored the annual size of tagged individuals in permanent quadrats: 20 quadrats in the *Gongolaria montagnei* stand at 27 m depth and seven quadrats in the mixed *G. montagnei*–*Ericaria zosteroides* stand at 50 m depth (Garganelu, Scandola Marine Reserve). We built the integral projection models (IPMs) from the annual transitions starting in 2001–2011, and kept the 2012–2015 censuses aside unless stated otherwise.
+
+# Changes in size structure
+
+To describe changes in size structure, we calculated, for each population and census year, the median size, the mean size and the proportion of individuals smaller than 4 cm, including only the individuals alive in that year (Table \ref{tab:sizeyear}). We tested for monotonic trends across 2001–2011 using Kendall's rank correlation between year and each yearly value (Table \ref{tab:sizetrend}). We compared sizes between populations using Wilcoxon rank-sum tests, pooling all years and, because the pooled data include repeated measures of the same individuals, also using the 2011 census alone.
+
+To place the census in a longer temporal context, we digitised the size distributions published for the same stands in June 1994 (27 m; Ballesteros et al. 1998) and in October 1995 and 2005 (50 m; Ballesteros et al. 2009). We treated class labels as class centres, which reproduces the means reported in those studies, and expanded each class into its number of individuals, spread evenly across the class width. We then compared the first survey with the 2001 and 2011 censuses, and the 1995 and 2005 surveys with each other, using two-sample Kolmogorov–Smirnov tests (Table \ref{tab:sizeks}). The 1995–2005 comparison uses the same method (scraped quadrats) at both dates. Because class data produce ties, these p-values are approximate.
+
+```{r size-tables, results = "asis"}
+if (have("Results/tables/size_structure_trends.csv")) {
+  tr <- read_csv(file.path(root, "Results/tables/size_structure_trends.csv"), show_col_types = FALSE)
+  tr |>
+    transmute(Population = population,
+              `Median 2001 to 2011 (cm)` = paste(f(median_first, 1), "to", f(median_last, 1)),
+              `tau (p), median` = sprintf("%s (%s)", f(tau_median), f(p_median, 3)),
+              `Mean 2001 to 2011 (cm)` = paste(f(mean_first, 1), "to", f(mean_last, 1)),
+              `tau (p), mean` = sprintf("%s (%s)", f(tau_mean), f(p_mean, 3)),
+              `tau (p), % < 4 cm` = sprintf("%s (%s)", f(tau_below), f(p_below, 3)),
+              `Max % < 4 cm` = f(max_pct_below, 1)) |>
+    tab("Trends in size structure within the census (2001--2011). Values are Kendall's $\\tau$ between year and the yearly value, with p-values in brackets.", label = "tab:sizetrend") |>
+    print()
+} else note_missing("Results/tables/size_structure_trends.csv", "Code/Figure1.R")
+
+if (have("Results/tables/size_structure_long_term_tests.csv")) {
+  read_csv(file.path(root, "Results/tables/size_structure_long_term_tests.csv"), show_col_types = FALSE) |>
+    transmute(Population = population, From = from, To = to,
+              n = paste(n_from, n_to, sep = " / "),
+              `Median (cm)` = paste(f(median_from, 1), "to", f(median_to, 1)),
+              `Mean (cm)` = paste(f(mean_from, 1), "to", f(mean_to, 1)),
+              D = f(D), p = ifelse(p < 0.001, "< 0.001", f(p, 3))) |>
+    tab("Long-term changes in size structure. Published quadrat surveys are compared with the tagged census, and the two quadrat surveys at 50 m with each other, using two-sample Kolmogorov--Smirnov tests.", label = "tab:sizeks") |>
+    print()
+}
+
+if (have("Results/tables/size_structure_by_year.csv")) {
+  read_csv(file.path(root, "Results/tables/size_structure_by_year.csv"), show_col_types = FALSE) |>
+    transmute(Population = population, Year = year, n, `Median (cm)` = median,
+              `Mean (cm)` = round(mean, 1), `Max (cm)` = max, `n < 4 cm` = n_below,
+              `% < 4 cm` = round(100 * frac_below, 1)) |>
+    tab("Size structure of the individuals alive in each census year.", digits = 1, longtable = TRUE, label = "tab:sizeyear") |>
+    print()
+}
+```
+
+# Vital-rate models
+
+## Data preparation
+
+We considered that an individual survived an interval when it was measured in years $t$ and $t+1$, and that it died when it was measured in year $t$ and never again (i.e. lost tags were counted as deaths). Individuals missed in one census but measured later were considered alive; we set their size in the missed year to their last measured size and excluded the interval ending in that year from the survival models. Sizes were never carried forward beyond the last measurement of an individual (Table \ref{tab:samples}).
+
+```{r sample-sizes, results = "asis"}
+if (have_models) {
+  n_tab <- function(d, lab) {
+    d <- d |> filter(!is.na(size))
+    tibble(Population = lab,
+           `Individuals` = n_distinct(d$individual_ID),
+           `Adult intervals (>= 4 cm)` = sum(d$size >= 4 & !is.na(d$surv)),
+           `Adult deaths` = sum(d$size >= 4 & d$surv == 0, na.rm = TRUE),
+           `Growth intervals` = sum(d$size >= 4 & !is.na(d$sizeNext)),
+           `Intervals < 4 cm` = sum(d$size < 4 & !is.na(d$surv)),
+           `Deaths < 4 cm` = sum(d$size < 4 & d$surv == 0, na.rm = TRUE))
+  }
+  ss <- bind_rows(n_tab(spinosa27_long, "G. montagnei 27m"), n_tab(spinosa_long, "G. montagnei 50m"),
+                  n_tab(zosteroides_long, "E. zosteroides 50m"))
+  tab(ss, "Census data used to fit the vital-rate models (annual intervals starting in 2001--2011).", label = "tab:samples") |> print()
+} else note_missing(models_file, "Code/VitalRateModels.R")
+```
+
+## Model fitting
+
+We fitted all vital-rate models in a Bayesian framework using the brms package, version `r safe(as.character(mgrowth_sp$version$brms))` (Bürkner 2021), with `r safe(mgrowth_sp$fit@sim$chains)` chains of `r safe(mgrowth_sp$fit@sim$iter)` iterations each (`r safe(mgrowth_sp$fit@sim$warmup)` warm-up). When several model structures were plausible, we selected the one with the lowest Watanabe–Akaike information criterion (WAIC; Vehtari et al. 2017; Table \ref{tab:waic}). Posterior estimates, priors and convergence diagnostics are reported in Tables \ref{tab:estimates}–\ref{tab:diag}.
+
+## Growth
+
+We modelled growth as the size at $t+1$ as a function of the size at $t$, using a Gaussian likelihood with random intercepts for individual and year:
+
+$$
+z_{i,t+1} \sim \mathcal{N}(\mu_i, \sigma_i), \qquad
+\mu_i = \beta_0 + \beta_1 z_{i,t} + \alpha_{\mathrm{ind}[i]} + \alpha_{\mathrm{year}[i]}, \qquad
+\log \sigma_i = \gamma_0 + \gamma_1 z_{i,t}.
+$$
+
+For *G. montagnei* at 50 m and *E. zosteroides*, we compared this linear model with size-dependent variance with a quadratic model with constant variance (Table \ref{tab:waic}). At 27 m, large individuals were scarce, and a model with a weakly informative prior on the slope implied a growth equilibrium, $\beta_0 / (1 - \beta_1)$, of c. 90 cm, twice the size of the largest individual observed. We therefore fitted the 27-m model with an informative prior on the slope, $\beta_1 \sim \mathcal{N}(0.78, 0.05)$, which on its own would place that equilibrium between 13 and 33 cm ($\pm 2$ SD). The data dominated this prior: the posterior slope was `r g27_txt` (Table \ref{tab:estimates}), which implies an equilibrium of c. `r g27_eq` cm, far above the observed range. For *G. montagnei*, we fitted growth to the intervals without a decrease in size, and modelled decreases as breakage (see below), so the growth model is not expected to level off within the observed range: in the IPM, the maximum size of *G. montagnei* is set by breakage, whose probability increases with size, rather than by the growth model. Because *E. zosteroides* has no breakage model, its growth model includes the intervals in which individuals shrank.
+
+## Breakage (*G. montagnei*)
+
+To model breakage, we fitted a logistic regression of the probability that an individual decreased in size between $t$ and $t+1$ on size, with individual and year random intercepts. We modelled the size after breakage with a separate Gaussian regression fitted to those intervals. In the kernel, growth was then a mixture of both processes: $G(z' \mid z) = [1 - p_b(z)]\, G_{\mathrm{grow}}(z' \mid z) + p_b(z)\, G_{\mathrm{break}}(z' \mid z)$.
+
+## Survival
+
+We modelled the survival of individuals $\geq 4$ cm using a Bernoulli likelihood. Because almost no large individuals died during the census, an unconstrained logistic regression lets survival approach 1 for large individuals, implying implausibly long lifespans. To avoid this, we capped survival at a fixed ceiling $c$:
+
+$$
+s(z) = c \times \mathrm{logit}^{-1}(\eta), \qquad
+\eta = \beta_0 + \beta_1 z \;(+ \beta_2\, \mathrm{depth}) + \alpha_{\mathrm{year}},
+$$
+
+with $c =$ `r safe(CEILING_VALUE)` for *G. montagnei* (both depths in a single model, with depth as a covariate) and $c =$ `r safe(CEILING_VALUE_Z)` for *E. zosteroides*. These models include a year random effect but no individual random effect, because each individual can only die once.
+
+Survival of individuals $< 4$ cm was too poorly sampled to fit a size-dependent model. Instead, we estimated it as a single probability using a conjugate Beta--Binomial model, $s_r \sim \mathrm{Beta}(1 + k,\, 1 + n - k)$, pooling the census intervals with those of the individuals $< 4$ cm in the six quadrats cleared at 27 m in June 1994 (1999--2005; Table \ref{tab:recsurv}). Both *G. montagnei* populations share the *G. montagnei* juveniles of the cleared quadrats (`r juv_txt$sp`), and *E. zosteroides* uses the *E. zosteroides* juveniles of the same quadrats (`r juv_txt$z`). The cleared quadrats are the only data set at the site with enough juveniles to estimate this rate. Using them assumes that juvenile survival in a recently cleared stand at 27 m is representative of that in the established stands, including at 50 m. Because these juveniles make up most of the pooled intervals, the two *G. montagnei* estimates are not independent and cannot be used to compare depths. Each kernel uses a single draw from this posterior for all sizes below 4 cm.
+
+```{r recruit-survival, results = "asis"}
+if (have_models) {
+  cens <- function(d) d |> filter(!is.na(size), size < 4, !is.na(surv)) |>
+    summarise(n = n(), k = sum(surv))
+  rs <- list(`G. montagnei 27m` = list(recruit_surv_sp27, cens(spinosa27_long)),
+             `G. montagnei 50m` = list(recruit_surv_sp,   cens(spinosa_long)),
+             `E. zosteroides 50m` = list(recruit_surv_z,  cens(zosteroides_long)))
+  imap_dfr(rs, function(x, lab) {
+    r <- x[[1]]; c0 <- x[[2]]
+    tibble(Population = lab,
+           `Census (survived / n)` = paste(c0$k, "/", c0$n),
+           `Cleared quadrats (survived / n)` = paste(r$n_surv - c0$k, "/", r$n_obs - c0$n),
+           `Posterior mean [95% CrI]` = ci(r$mean, qbeta(.025, r$alpha, r$beta), qbeta(.975, r$alpha, r$beta)))
+  }) |>
+    tab("Survival of individuals smaller than 4 cm, estimated with a Beta--Binomial model with a uniform prior.", label = "tab:recsurv") |> print()
+}
+```
+
+## Reproduction
+
+We modelled the probability that an individual was fertile as a logistic function of size, using data from `r if (have("Data/fertility_ezosteroides.csv")) nrow(read.csv(file.path(root, "Data/fertility_ezosteroides.csv"))) else "[not available]"` *E. zosteroides* individuals of `r if (have("Data/fertility_ezosteroides.csv")) paste(range(read.csv(file.path(root, "Data/fertility_ezosteroides.csv"))$Mida), collapse = "–") else ""` cm from four populations (Boia, Columbrets, Faro and La Paieta), with population as a random intercept. We compared linear, quadratic and cubic size terms using WAIC (Table \ref{tab:waic}). Because no fertility data are available for *G. montagnei*, we assumed the same size-dependent pattern.
+
+Given the very low recruitment observed, we used the ratio between the number of individuals $< 4$ cm and the number of individuals $\geq 4$ cm alive in each census year ($r_t$; Table \ref{tab:recad}) as a proxy for per-capita recruitment. In each kernel, we drew one census year $t$ at random, and an individual of size $z$ contributed
+
+$$
+f(z) = r_t \, \frac{p(z)}{\bar p_t}, \qquad \bar p_t = \frac{1}{N_t} \sum_{i=1}^{N_t} p(z_{i,t}),
+$$
+
+where $p(z)$ is the fertility curve and $\bar p_t$ its mean across the $N_t$ adults alive in year $t$. Hence, the average adult in year $t$ produces $r_t$ recruits, as observed, and the fertility curve only distributes this recruitment among sizes. Recruits entered the population following a Normal size distribution with the mean and SD of the individuals $< 4$ cm in the 50-m *G. montagnei* census (`r safe(f(recruits_size$mean, 2))` $\pm$ `r safe(f(recruits_size$sd, 2))` cm), which we used for both *G. montagnei* populations. For *E. zosteroides*, we used the mean of its own individuals $< 4$ cm (`r safe(f(recruits_size_z$mean, 2))` cm) with an SD of `r safe(f(recruits_size_z$sd, 1))` cm, because only two such individuals were measured.
+
+Because the fertility data only cover individuals of `r if (have("Data/fertility_ezosteroides.csv")) paste(range(read.csv(file.path(root, "Data/fertility_ezosteroides.csv"))$Mida), collapse = "–") else "1–12.5"` cm, we used the fertility curve only within that range. We set $p(z) = 0$ for individuals $< 4$ cm, consistent with $r_t$, which only counts individuals $\geq 4$ cm as parents. For individuals larger than 12.5 cm, the largest individual measured, we held $p(z)$ at its value at 12.5 cm rather than extrapolating the quadratic term, which would make fertility drop below 0.1 at 30 cm without data to support it. Without these restrictions, small individuals at 27 m, where most adults exceed 20 cm, received up to ten times the recruitment of an average adult, and the stable size distribution was dominated by recruits (76% of individuals $< 15$ cm, compared with 5% observed).
+
+```{r rec-ad, results = "asis"}
+if (have_models) {
+  ra <- function(d) d |> filter(!is.na(size)) |> mutate(ad = size >= 4) |>
+    group_by(Year = as.integer(as.character(year))) |>
+    summarise(n_small = sum(!ad), n_adult = sum(ad), r = n_small / n_adult)
+  bind_rows(ra(spinosa27_long) |> mutate(pop = "27m"), ra(spinosa_long) |> mutate(pop = "50m"),
+            ra(zosteroides_long) |> mutate(pop = "zost")) |>
+    mutate(cell = sprintf("%d / %d (%s)", n_small, n_adult, f(r, 3))) |>
+    select(Year, pop, cell) |>
+    pivot_wider(names_from = pop, values_from = cell) |>
+    rename(`G. montagnei 27m` = `27m`, `G. montagnei 50m` = `50m`, `E. zosteroides 50m` = zost) |>
+    tab("Number of individuals smaller than 4 cm / number of individuals of 4 cm or more alive in each census year, and their ratio $r_t$ (in brackets).", label = "tab:recad") |> print()
+}
+```
+
+## Model comparison, estimates, priors and diagnostics
+
+```{r waic, results = "asis", cache = TRUE, cache.extra = file.mtime(file.path(root, "Results/models/stan_cache"))}
+cand <- list(
+  `G. montagnei 50m, growth` = c(`linear, size-dependent SD` = "ml1_sp", quadratic = "ml2_sp"),
+  `E. zosteroides 50m, growth` = c(`linear, size-dependent SD` = "ml1_z", quadratic = "ml2_z"),
+  `Fertility (E. zosteroides data)` = c(linear = "mfert1", quadratic = "mfert2", cubic = "mfert3"))
+cache_dir <- file.path(root, "Results/models/stan_cache")
+if (all(file.exists(file.path(cache_dir, paste0(unlist(cand), ".rds"))))) {
+  imap_dfr(cand, function(files, lab) {
+    w <- map(files, ~ suppressWarnings(waic(readRDS(file.path(cache_dir, paste0(.x, ".rds"))))))
+    est <- map_dbl(w, ~ .x$estimates["waic", "Estimate"]); se <- map_dbl(w, ~ .x$estimates["waic", "SE"])
+    tibble(`Vital rate` = lab, Candidate = names(files), WAIC = est, SE = se,
+           `Delta WAIC` = est - min(est), Selected = ifelse(est == min(est), "yes", ""))
+  }) |>
+    tab("Model selection by WAIC (lower is better).", digits = 1, label = "tab:waic") |> print()
+} else note_missing("Results/models/stan_cache/*.rds", "Code/VitalRateModels.R")
+```
+
+```{r estimates, results = "asis"}
+final_models <- c(`Growth, G. montagnei 27m` = "mgrowth_sp27", `Growth, G. montagnei 50m` = "mgrowth_sp",
+                  `Growth, E. zosteroides 50m` = "mgrowth_z",
+                  `Breakage probability, 27m` = "mbreak_sp27", `Breakage probability, 50m` = "mbreak_sp",
+                  `Size after breakage, 27m` = "mgrowth_sp27_break", `Size after breakage, 50m` = "mgrowth_sp_break",
+                  `Survival, G. montagnei` = "msurv_sp", `Survival, E. zosteroides` = "msurv_z",
+                  `Fertility` = "mfert")
+if (have_models) {
+  est <- imap_dfr(final_models, function(obj, lab) {
+    fe <- fixef(get(obj)); vc <- VarCorr(get(obj))
+    sds <- imap_dfr(vc, function(g, grp) {
+      s <- g$sd; tibble(Parameter = paste0("sd(", grp, ")"), Estimate = s[1, "Estimate"],
+                        Q2.5 = s[1, "Q2.5"], Q97.5 = s[1, "Q97.5"])
+    })
+    bind_rows(tibble(Parameter = rownames(fe), Estimate = fe[, "Estimate"],
+                     Q2.5 = fe[, "Q2.5"], Q97.5 = fe[, "Q97.5"]), sds) |>
+      mutate(Model = lab, .before = 1)
+  })
+  est |> mutate(Model = ifelse(duplicated(Model), "", Model)) |>
+    tab("Posterior means and 95\\% credible intervals of the vital-rate models used in the IPMs (sigma terms are on the log scale; survival terms are on the scale of $\\eta$; sd = random-effect standard deviation).",
+        digits = 3, escape = TRUE, longtable = TRUE, label = "tab:estimates") |> print()
+}
+```
+
+```{r priors, results = "asis"}
+if (have_models) {
+  pr <- imap_dfr(final_models, function(obj, lab) {
+    p <- as.data.frame(prior_summary(get(obj)))
+    # A blank prior either inherits the prior of its class (same class and
+    # part) or, when the class has no prior, is flat. Only the class-level
+    # rows and coefficient-specific priors are listed.
+    p |> group_by(class, dpar, nlpar) |>
+      mutate(class_prior = paste(prior[coef == "" & group == ""], collapse = "")) |> ungroup() |>
+      filter(prior != "" | (coef == "" & group == "" & class_prior == "")) |>
+      mutate(prior = ifelse(prior == "", "flat (brms default)", prior)) |>
+      transmute(Model = lab, Class = class, Coefficient = coef, Group = group,
+                Part = paste0(dpar, nlpar), Prior = prior) |>
+      distinct()
+  })
+  pr |> mutate(Model = ifelse(duplicated(Model), "", Model)) |>
+    tab("Priors of the vital-rate models. A prior with no coefficient or group applies to the whole class. Part indicates the distributional (sigma) or non-linear (eta) part of the model. Random-effect standard deviations share the class prior on sd.",
+        longtable = TRUE, label = "tab:priors") |> print()
+}
+```
+
+```{r diagnostics, results = "asis"}
+if (have_models) {
+  imap_dfr(final_models, function(obj, lab) {
+    m <- get(obj); d <- posterior::summarise_draws(as_draws_df(m), "rhat", "ess_bulk", "ess_tail") |>
+      filter(!grepl("^r_|^z_|^lp__|^lprior", variable))
+    tibble(Model = lab, n = nrow(m$data), `Max Rhat` = max(d$rhat, na.rm = TRUE),
+           `Min bulk ESS` = min(d$ess_bulk, na.rm = TRUE), `Min tail ESS` = min(d$ess_tail, na.rm = TRUE))
+  }) |>
+    tab("Convergence diagnostics of the population-level and variance parameters (random-effect levels excluded). Values of Rhat above 1.01 or effective sample sizes (ESS) below 400 indicate poorly estimated parameters.",
+        digits = c(0, 0, 3, 0, 0), label = "tab:diag") |> print()
+}
+```
+
+# Integral projection models
+
+We built the IPMs following Easterling et al. (2000). We discretised the kernel $K(z', z) = P(z', z) + F(z', z)$ using the midpoint rule on 200 size classes between population-specific limits: 0.5–60 cm at 27 m, 0.5 cm to the largest individual measured for *G. montagnei* at 50 m, and the smallest to the largest individual measured for *E. zosteroides*. The survival–growth component was $P(z', z) = h\, s(z)\, G(z' \mid z)$, where each Gaussian growth component was truncated to the size limits and renormalised before mixing, and survival below 4 cm was replaced by the Beta--Binomial draw. The reproduction component was $F(z', z) = h\, c(z')\, f(z)$, with $f(z)$ as defined above and $c(z')$ the recruit size distribution.
+
+To propagate parameter uncertainty, we built each kernel from a single draw of the joint posterior of all vital-rate models, a single draw of recruit survival and a single census year for $r_t$, so that the vital rates within each kernel are mutually consistent. We then averaged 300 such kernels to obtain the posterior-mean kernel $\bar K$, whose dominant eigenvalue is the asymptotic population growth rate ($\lambda$) and whose dominant right eigenvector is the stable size distribution (Table \ref{tab:lambda}). For stochastic projections, we resampled one kernel each year from a library of 100 kernels.
+
+```{r lambda, results = "asis"}
+# Numbers saved by Code/Figure3.R, Code/Elasticities.R and Code/Figure4.R
+num_files <- c("Results/summaries/Figure3.rds", "Results/summaries/elasticities.rds",
+               "Results/summaries/Figure4.rds")
+sn <- list()
+for (x in num_files) if (have(x)) sn <- c(sn, readRDS(file.path(root, x)))
+if (!is.null(sn$climax_time_tbl)) {
+  sn$climax_time_tbl |>
+    transmute(Population = as.character(population), lambda = lambda,
+              `Years to stable structure` = time_to_climax,
+              `Residual Keyfitz distance` = floor_delta) |>
+    arrange(match(Population, names(sp_col))) |>
+    tab("Asymptotic population growth rate ($\\lambda$) of the posterior-mean kernel, and time for the observed 2011 size structure to reach the stable size structure, defined as the first year within 0.02 of the residual Keyfitz distance (mean of 30 stochastic projections of 200 years).",
+        digits = c(0, 3, 0, 3), label = "tab:lambda") |> print()
+} else note_missing()
+```
+
+# Elasticities
+
+To estimate the elasticity of $\lambda$ to survival, growth and reproduction, we perturbed each vital-rate function by $\delta = 0.5$: survival multiplicatively on the probability scale (capped at 1), growth on the expected size increment ($z' - z$), and reproduction on $f(z)$. We built the perturbed and baseline kernels from the same sequence of posterior draws, so that they only differ in the perturbation, and calculated elasticities as $e_x = [(\lambda_x - \lambda_0)/\lambda_0]/\delta$. Because the survival and growth perturbations both act on $P$ and are not proportional rescalings of kernel cells, the three elasticities do not necessarily sum to 1. We therefore report them rescaled to 100% (Table \ref{tab:elas}; Figure \ref{fig:elas}).
+
+```{r elasticity, results = "asis", fig.cap = "\\label{fig:elas}Relative contribution of survival, growth and reproduction to the elasticity of the asymptotic population growth rate ($\\lambda$) in each population."}
+if (!is.null(sn$vr_elas_tbl)) {
+  sn$vr_elas_tbl |>
+    transmute(Population = population, lambda = lambda0, Survival = Elasticity_survival,
+              Growth = Elasticity_growth, Reproduction = Elasticity_fecundity,
+              `% survival` = `% Survival`, `% growth` = `% Growth`, `% reproduction` = `% Fecundity`) |>
+    tab("Elasticity of $\\lambda$ to each vital rate ($\\delta = 0.5$) and their relative contributions (\\%).",
+        digits = 3, label = "tab:elas") |> print()
+}
+if (have("Results/figures/FigureS1.pdf")) show_fig("Results/figures/FigureS1.pdf")
+```
+
+# Out-of-sample test against the 1994–1995 surveys
+
+The 1994 and 1995 surveys do not include tagged individuals and thus could not inform the vital-rate models. To test the models against them, we projected each published size structure forward to the next year with independent data (2001 or 2005), using a stochastic library of kernels (one kernel drawn per year, 200 replicates), and compared the projected and observed size structures (Table \ref{tab:oos}; Figure \ref{fig:oostest}). We considered that a projection outperformed the null model when its Keyfitz distance to the observed structure was smaller than that of the starting structure left unchanged.
+
+```{r oos, results = "asis", fig.cap = "\\label{fig:oostest}Out-of-sample test of the IPMs. Keyfitz distance between the size structure observed in 2001 or 2005 and the 1994--1995 size structure left unchanged (grey) or projected forward with the kernels (coloured). Arrows pointing to the left indicate that the projection outperforms the null model. The kernels were fitted to the 2001--2011 census only."}
+if (have("Results/tables/out_of_sample_validation.csv")) {
+  oos <- read_csv(file.path(root, "Results/tables/out_of_sample_validation.csv"), show_col_types = FALSE)
+  oos |> transmute(Population = population, From = from_year, To = to_year,
+                   `Mean start (cm)` = mean_start_cm, `Mean observed (cm)` = mean_observed_cm,
+                   `Mean projected (cm)` = mean_projected_cm, `Distance, projected` = delta_projected,
+                   `Distance, no change` = delta_no_change, `Outperforms null` = ifelse(beats_null, "yes", "no")) |>
+    tab("Out-of-sample test of the IPMs. Mean sizes of the starting, observed and projected size structures, and Keyfitz distances of the projected and unchanged starting structures to the observed one.", digits = 3, label = "tab:oos") |> print()
+  if (have("Results/figures/FigureS2.png")) show_fig("Results/figures/FigureS2.png")
+} else note_missing("Results/tables/out_of_sample_validation.csv", "Code/OutOfSampleValidation.R")
+oos_txt <- tryCatch({
+  o <- read_csv(file.path(root, "Results/tables/out_of_sample_validation.csv"), show_col_types = FALSE) |> filter(!beats_null)
+  h <- read_csv(file.path(root, "Data/historical_size_distributions.csv"), show_col_types = FALSE) |>
+    filter(species == "G. montagnei", site == "Garganelu", year == o$from_year[1], freq_pct > 0) |>
+    slice_max(size_class_cm, n = 1)
+  s <- read_csv(file.path(root, "Results/tables/size_structure_by_year.csv"), show_col_types = FALSE) |>
+    filter(population == o$population[1], year == o$to_year[1])
+  stopifnot(nrow(o) == 1, grepl("montagnei 50", o$population))
+  sprintf(paste("The only projection that did not outperform the null model was *G. montagnei* at 50 m from %d to %d,",
+                "when mean size barely changed (%s to %s cm) while the largest individuals disappeared",
+                "(largest size class %s–%s cm in %d; maximum %s cm in %d). This may reflect mortality of large",
+                "individuals between these surveys or a difference in sampling between the quadrats and the tagged",
+                "plots, which these data cannot separate."),
+          o$from_year, o$to_year, f(o$mean_start_cm, 1), f(o$mean_observed_cm, 1),
+          f(h$size_class_cm - h$class_width_cm / 2, 0), f(h$size_class_cm + h$class_width_cm / 2, 0), o$from_year,
+          f(s$max, 0), o$to_year)
+}, error = function(e) "")
+```
+
+`r oos_txt`
+
+# Interactions between species at 50 m
+
+```{r interactions-data}
+int_ok <- have("Data/census_50m_2001_2015.csv")
+if (int_ok) {
+  as_size <- function(x) { x <- gsub(",", ".", as.character(x), fixed = TRUE)
+    x[!grepl("^\\s*-?[0-9.]+\\s*$", x) | is.na(x)] <- NA; as.numeric(x) }
+  raw50 <- read.csv(file.path(root, "Data/census_50m_2001_2015.csv"), check.names = FALSE)
+  names(raw50)[1] <- "Num"
+  long50 <- raw50 |> mutate(row_id = row_number(), Sp = trimws(Sp)) |>
+    filter(Sp %in% c("spinosa", "zosteroides", "funkii", "usneoides")) |>
+    mutate(across(all_of(as.character(2001:2015)), as_size)) |>
+    pivot_longer(all_of(as.character(2001:2015)), names_to = "year", values_to = "size") |>
+    filter(!is.na(size), size > 0)
+  n_int <- long50 |> filter(Sp %in% c("spinosa", "zosteroides")) |> count(Sp, name = "rows") |>
+    left_join(long50 |> distinct(Sp, row_id) |> count(Sp, name = "individuals"), by = "Sp")
+  n_other <- long50 |> filter(Sp %in% c("funkii", "usneoides")) |> distinct(row_id) |> nrow()
+}
+int <- if (have("Results/tables/interspecific_density_50m.csv"))
+  read_csv(file.path(root, "Results/tables/interspecific_density_50m.csv"), show_col_types = FALSE) else NULL
+# If the csv lacks the cross-validation columns, the differences are
+# recomputed from the cached model fits.
+if (!is.null(int) && !"max_pareto_k" %in% names(int)) {
+  sc <- file.path(root, "Results/models/stan_cache")
+  fits_ok <- all(file.exists(file.path(sc, sprintf("dens50_%s_%s_%s.rds",
+    rep(c("spinosa", "zosteroides"), each = 4), rep(c("growth", "growth", "surv", "surv"), 2),
+    rep(c("null", "dens"), 4)))))
+  if (fits_ok) {
+    lo <- pmap_dfr(distinct(int, species, response), function(species, response) {
+      l0 <- loo(readRDS(file.path(sc, sprintf("dens50_%s_%s_null.rds", species, response))))
+      l1 <- loo(readRDS(file.path(sc, sprintf("dens50_%s_%s_dens.rds", species, response))))
+      cmp <- loo_compare(list(null = l0, density = l1))
+      tibble(species, response,
+             elpd_diff_dens_minus_null = l1$estimates["elpd_loo", "Estimate"] - l0$estimates["elpd_loo", "Estimate"],
+             se_diff = cmp[2, "se_diff"],
+             max_pareto_k = max(c(l0$diagnostics$pareto_k, l1$diagnostics$pareto_k)))
+    })
+    int <- int |> select(-elpd_diff_dens_minus_null, -se_diff) |> left_join(lo, by = c("species", "response"))
+  } else int <- NULL
+}
+if (!is.null(int)) {
+  int <- int |> mutate(Species = ifelse(species == "spinosa", "G. montagnei", "E. zosteroides"),
+                       Response = ifelse(response == "growth", "growth", "survival"))
+  best <- int |> slice_max(elpd_diff_dens_minus_null, n = 1)
+  con_cred <- int |> filter(con_lo > 0 | con_hi < 0)
+}
+
+int_text <- if (!is.null(int)) {
+  worst <- int |> slice_min(elpd_diff_dens_minus_null, n = 1)
+  con_txt <- if (nrow(con_cred)) paste(sprintf("%s %s of %s where conspecific occupancy was higher (%s)",
+      ifelse(con_cred$con_est < 0, "lower", "higher"), con_cred$Response, con_cred$Species,
+      ci(con_cred$con_est, con_cred$con_lo, con_cred$con_hi)), collapse = "; ") else "none"
+  sprintf(paste("We found no evidence that neighbours of the other species affected growth or survival: all",
+                "heterospecific effects had 95%% credible intervals overlapping zero (Table \\ref{tab:inter}; Figure \\ref{fig:inter}).",
+                "Adding occupancy did not clearly improve any model. The largest gain in expected log predictive density",
+                "was %s $\\pm$ %s (%s %s), less than two standard errors, and for %s %s the model without occupancy",
+                "performed slightly better (%s $\\pm$ %s). The only credible effect was conspecific: %s.",
+                "These results support modelling both species separately and without density dependence, within the",
+                "narrow range of densities found in this mature stand."),
+          f(best$elpd_diff_dens_minus_null), f(best$se_diff), best$Species, best$Response,
+          worst$Species, worst$Response, f(worst$elpd_diff_dens_minus_null), f(worst$se_diff), con_txt)
+} else "*[Not available.]*"
+```
+
+*G. montagnei* and *E. zosteroides* grow intermingled in the same seven quadrats at 50 m, but we built a separate IPM for each species. To evaluate whether this was justified, we tested whether neighbours of either species affected growth or survival. For each tagged individual and year, we calculated conspecific occupancy (the summed main-axis length of the other individuals of the same species in its quadrat) and heterospecific occupancy (the summed main-axis length of the other Fucales in the quadrat: the other study species, *Gongolaria usneoides* and *Cystoseira funkii*), both standardised to mean 0 and SD 1. We added both terms to growth (Gaussian likelihood, intervals without a decrease in size) and survival (Bernoulli likelihood) models with size as a covariate and quadrat and year as random intercepts. We then compared the models with and without occupancy using leave-one-out cross-validation (LOO; Vehtari et al. 2017). These models were fitted to all annual intervals of 2001–2015 (`r if (int_ok) paste(n_int$individuals[n_int$Sp == "spinosa"], "*G. montagnei* and", n_int$individuals[n_int$Sp == "zosteroides"], "*E. zosteroides* individuals") else ""`), using four chains of 4,000 iterations and weakly informative default priors.
+
+`r int_text`
+
+```{r interactions-table, results = "asis"}
+if (!is.null(int)) {
+  int |> transmute(Species, Response,
+                   Conspecific = ci(con_est, con_lo, con_hi), Heterospecific = ci(het_est, het_lo, het_hi),
+                   `LOO gain (SE)` = sprintf("%s (%s)", f(elpd_diff_dens_minus_null), f(se_diff)),
+                   `Max Pareto k` = f(max_pareto_k)) |>
+    tab("Effects of standardised conspecific and heterospecific occupancy on growth and survival at 50 m (posterior means and 95\\% credible intervals; survival effects on the logit scale), and change in the expected log predictive density when occupancy is added (positive values indicate that the model with occupancy predicts better).", label = "tab:inter") |> print()
+}
+```
+
+```{r interactions-fig, fig.cap = "\\label{fig:inter}Effects of conspecific and heterospecific occupancy on growth and survival at 50 m (posterior means and 95\\% credible intervals, standardised occupancy).", fig.width = 6.5, fig.height = 2.6}
+if (!is.null(int)) {
+  int |> select(Species, Response, starts_with("con_"), starts_with("het_")) |>
+    pivot_longer(-c(Species, Response), names_to = c("type", ".value"), names_sep = "_") |>
+    mutate(type = ifelse(type == "con", "Conspecific", "Heterospecific"),
+           Species = factor(Species, levels = c("G. montagnei", "E. zosteroides"))) |>
+    ggplot(aes(est, type, colour = Species)) +
+    geom_vline(xintercept = 0, linetype = 2, colour = "grey60") +
+    geom_pointrange(aes(xmin = lo, xmax = hi), position = position_dodge(width = .5), size = .3) +
+    facet_wrap(~ Response, scales = "free_x") +
+    scale_colour_manual(values = c("G. montagnei" = "#4E19B0", "E. zosteroides" = "#B0A707")) +
+    labs(x = "Standardised effect", y = NULL, colour = NULL) +
+    theme(legend.position = "bottom", legend.text = element_text(face = "italic"))
+}
+```
+
+# Recruitment experiment
+
+```{r season-text}
+season_txt <- tryCatch({
+  fx <- read_csv(file.path(root, "Results/tables/recruitment_model_fixef.csv"), show_col_types = FALSE) |>
+    filter(parameter == "seasonoctM07")
+  list(ci = ci(fx$estimate, fx$lo95, fx$hi95), fold = f(exp(-fx$estimate), 0))
+}, error = function(e) list(ci = "[not available]", fold = "[not available]"))
+```
+
+To model recruitment, we fitted a negative binomial and a zero-inflated negative binomial generalised linear mixed model with the same formula:
+
+$$
+\mathrm{recruits} \sim \mathrm{offset}(\log \mathrm{area}) + \mathrm{treatment} \times \mathrm{year}_c + \mathrm{season} + \alpha_{\mathrm{plot}} + \mathrm{AR}(1)_{\mathrm{plot}},
+$$
+
+with $\beta \sim \mathcal{N}(0, 2)$ and the default brms priors on the plot standard deviation and the autocorrelation. Counts span `r if (!is.null(sn$exp_n)) paste0(sn$exp_n$first_year, "–", sn$exp_n$last_year, " (", sn$exp_n$n_obs, " plot-years from ", sn$exp_n$n_plots, " plots)") else "2009–2015"`, from two groups of plots established in October 2007 and May 2008 (season). The sampled area was 2,500 cm$^2$ for the control, *Gongolaria*-removal, *Womersleyella*-removal and combined-removal treatments, and 500 cm$^2$ for the new-substrate treatment. We included the log area as an offset, so that rates are expressed per unit area. We ran the models with four chains of 2,000 iterations (1,000 warm-up) and compared them using LOO (Table \ref{tab:exploo}), and used the zero-inflated model for all predictions (Table \ref{tab:expfix}; Figures \ref{fig:exptrace} and \ref{fig:expppc}). To estimate treatment rates, we predicted recruitment at every census year, holding season at October 2007 and area at 2,500 cm$^2$ and marginalising over plots, and averaged the predictions across years within each posterior draw. We compared treatments as ratios of these rates, summarised by the posterior median, the 66% and 95% credible intervals, and the probability that the ratio exceeds 1 (Table \ref{tab:expcontrast}). Plots cleared in October 2007 had fewer recruits than those cleared in May 2008 (clearing-date coefficient `r season_txt$ci` on the log scale, i.e. about `r season_txt$fold` times fewer; Table \ref{tab:expfix}), so the predicted rates, which refer to the October-2007 plots, are lower than the raw means. The ratios between treatments do not depend on this choice, because the model has no treatment $\times$ clearing-date interaction.
+
+```{r experiment, results = "asis"}
+if (!is.null(sn$loo_exp)) {
+  sn$loo_exp |> rownames_to_column("Model") |>
+    transmute(Model = recode(Model, m_zinb = "Zero-inflated negative binomial", m_negbin = "Negative binomial"),
+              `ELPD difference` = elpd_diff, SE = se_diff, `ELPD (LOO)` = elpd_loo) |>
+    tab("Comparison of the two recruitment models using leave-one-out cross-validation (an ELPD difference of 0 indicates the best model).", digits = 1, label = "tab:exploo") |> print()
+} else note_missing()
+if (have("Results/tables/recruitment_model_fixef.csv"))
+  read_csv(file.path(root, "Results/tables/recruitment_model_fixef.csv"), show_col_types = FALSE) |>
+    mutate(parameter = parameter |>
+             str_replace_all(c("treatmentGong\\.&Wom\\." = "Gong. & Wom. removed",
+                               "treatmentGong\\.removed" = "Gong. removed",
+                               "treatmentWom\\.removed" = "Wom. removed",
+                               "treatmentNewsubstrate" = "New substrate",
+                               "seasonoctM07" = "Plot group (October 2007)",
+                               "year_c" = "year (centred)", ":" = " × ")) |>
+             str_replace("^year", "Year")) |>
+    rename(Parameter = parameter, Estimate = estimate, SE = se, `Lower 95%` = lo95, `Upper 95%` = hi95) |>
+    tab("Population-level estimates of the zero-inflated negative binomial recruitment model.", digits = 3, label = "tab:expfix") |> print()
+if (have("Results/tables/recruitment_pairwise_contrasts.csv"))
+  read_csv(file.path(root, "Results/tables/recruitment_pairwise_contrasts.csv"), show_col_types = FALSE) |>
+    tab("Pairwise ratios of the year-averaged recruitment rates between treatments.", digits = 3, label = "tab:expcontrast") |> print()
+```
+
+```{r experiment-figs, fig.cap = c("\\label{fig:exptrace}Trace plots of the population-level parameters of the recruitment model.", "\\label{fig:expppc}Posterior predictive check of the recruitment model. Observed counts are shown in dark and 100 posterior draws in light colours.")}
+figs <- c("Results/figures/FigureS4.pdf", "Results/figures/FigureS5.pdf")
+figs <- figs[map_lgl(figs, have)]
+if (length(figs)) knitr::include_graphics(vapply(figs, function(x) as.character(show_fig(x)), ""), error = FALSE)
+```
+
+# Reconstruction of stand history
+
+```{r recon-load}
+rd <- "Results/reconstruction"   # Code/PopulationReconstruction.R (IPM kernels)
+recon_ok <- have(file.path(rd, "model_comparison.csv"))
+if (recon_ok) {
+  rr <- function(x, d = rd) read_csv(file.path(root, d, x), show_col_types = FALSE)
+  mc <- rr("model_comparison.csv"); gap <- rr("gap_test.csv")
+  chat <- mc |> distinct(pop, c_hat)
+  pctl <- rr("positive_control.csv"); pcm <- rr("positive_control_model_choice.csv")
+  det <- rr("census_detection_profile.csv")
+  bs <- rr("bootstrap_summary.csv"); bsg <- rr("bootstrap_gap_summary.csv")
+  mc15 <- if (have("Results/reconstruction_fit2015/model_comparison.csv"))
+    rr("model_comparison.csv", "Results/reconstruction_fit2015") else NULL
+  gap15 <- if (have("Results/reconstruction_fit2015/gap_test.csv"))
+    rr("gap_test.csv", "Results/reconstruction_fit2015") else NULL
+  A2 <- if (have(file.path(rd, "sensitivity_A2_sp27.csv"))) rr("sensitivity_A2_sp27.csv") else NULL
+  hist_lab <- c(M0_dev = "Reset (developing-stand kernel)", M0_old = "Reset (old-stand kernel)",
+                M1 = "Recruitment pulse", M2 = "Change in recruitment level", M3 = "Pulse + late die-off")
+}
+```
+
+**Model.** To reconstruct the history of each stand, we projected each cohort annually with a survival–growth kernel from the recruit size distribution in its year of recruitment ($b$). The size structure in year $t$ is therefore the sum of all surviving cohorts, each weighted by its recruitment, $r(b)$. Each history is a parametric form of $r(b)$. *Reset*: no individuals before year $d$, a three-year settlement pulse, then recruitment at a free level. *Pulse*: constant background recruitment plus a three-year pulse starting in $d$. *Continuous*: one recruitment level before $d$ and another after. *Loss and pulse*: the pulse history plus the death, in year $e$, of a fraction $\pi$ of all individuals larger than a threshold size (the median or the 90th percentile of the first survey). *Late die-off*: the pulse history plus a loss restricted to 1995–2000 with the 90th-percentile threshold. To evaluate the effect of the developing-stand kernel (see below), we also fitted the reset with the old-stand kernel throughout. In all histories except the continuous one, recruitment could take a different level from 1989 onwards, the year *Womersleyella setacea* was first recorded at Scandola (Verlaque 1990). We estimated recruitment levels rather than fixing them at the values of the clearing experiment, because its control plots produced only three recruits in seven years.
+
+**Vital rates and the developing-stand kernel.** In established stands, we used the survival–growth kernel of the IPMs: the posterior mean of 300 kernels built from the same vital-rate models (growth with breakage for *G. montagnei*, survival with its ceiling and the Beta–Binomial survival below 4 cm), evaluated on a 0–60 cm mesh of 120 classes for all three stands, because the 1995 quadrats at 50 m include individuals of up to 49 cm, larger than any tagged individual. Because the IPMs have no term for the age of the stand, we fitted growth (linear, with size-dependent SD) and survival (logistic) of the stand developing after a reset by maximum likelihood, both with a term for time since clearing, to the *G. montagnei* individuals already present in 1999 in the six quadrats cleared in June 1994 (1999–2015), so that time since clearing is also the age of each individual. Individuals on the cleared quadrats grew faster than old-stand individuals of the same size over the same years (F = 11.8, p < 0.001; 1,072 and 1,550 annual intervals), and their growth declined with time since clearing ($-0.20$ cm yr$^{-1}$ per year, t = $-6.4$). Quadrat canopy (summed main-axis length) did not explain this decline in growth once time since clearing was included ($\Delta$AIC = 40 in favour of time since clearing; canopy slope indistinguishable from zero). After a reset, the kernel therefore followed the cleared-quadrat kernel as a function of time since clearing, held within the observed range (5–20 years), up to 20 years after the reset, and then shifted linearly to the IPM kernel, which applied from 35 years onwards (we tested 25 and 50 years as alternatives; Table \ref{tab:recon-sens}). All other histories used the old-stand kernel throughout. Because there are no cleared quadrats at 50 m, the reset at that depth transfers the 27-m contrast between young and old stands onto the old-stand rates of each population (for this transfer, we also fitted old-stand growth and survival by maximum likelihood to the 2001–2011 census intervals). We therefore treat this reset as a sensitivity analysis.
+
+**Observation model.** We compared each census year with the cohort tagged in 2001, excluding cohorts recruited later, because later recruits were only occasionally tagged. Scraped quadrats detect small individuals that a permanent-plot census misses. We therefore applied a logistic detection curve to the census targets, with its midpoint chosen once per population from a 6–14 cm grid or set to perfect detection (Table \ref{tab:recon-det}), and held it fixed across histories. Individuals $< 4$ cm were excluded from all targets.
+
+**Fitting.** We fitted each history with a multinomial likelihood over 2-cm size classes, profiling over the key year(s) on a one-year grid (Tables \ref{tab:recon-mc}--\ref{tab:recon-gap}). The three census years of the same tagged individuals shared a total weight of one, and each quadrat survey had a weight of one. We estimated overdispersion ($\hat c$) as the residual deviance per degree of freedom (Burnham & Anderson 2002) of the best-fitting history without a loss of individuals, rather than of a single most general model, because the histories are not all nested (`r if (recon_ok) paste(sprintf("%s: %s", chat$pop, f(chat$c_hat, 1)), collapse = "; ") else ""`); we report QAIC and profile intervals based on log-likelihood/$\hat c$. To propagate uncertainty in the vital rates, we refitted the histories in 100 replicates, each using a different posterior draw of the IPM kernel together with a resample (with replacement, by individual) of the cleared quadrats and of the census data used for the transfer to 50 m. Because the loss-and-pulse history is slow to fit, we only refitted it in the first 30 replicates, on a two-year grid, and only for the two stands where it was the best history (Tables \ref{tab:recon-unc} and \ref{tab:recon-uncdates}).
+
+**Validation.** To validate the procedure, we applied it to the cleared quadrats, whose true start (settlement after June 1994) is known. We fitted the 2001, 2008 and 2015 structures separately and jointly, both in-sample and with a two-fold split by quadrat (kernel estimated on three quadrats and history fitted on the other three), and assessed whether the interval for the start year contained the true date and whether the reset history was selected (Tables \ref{tab:recon-pc} and \ref{tab:recon-pcm}).
+
+```{r recon-tables, results = "asis"}
+if (recon_ok) {
+  det |> mutate(z50 = ifelse(is.na(z50), "perfect", as.character(z50))) |>
+    group_by(pop) |> mutate(`Delta logLik` = best_closed_logLik - max(best_closed_logLik)) |> ungroup() |>
+    transmute(Population = pop, `Detection midpoint (cm)` = z50, `log-likelihood` = best_closed_logLik, `Delta logLik`) |>
+    tab("Choice of the census detection curve. Log-likelihood of the best history without a loss of individuals for each detection midpoint.", digits = 1, label = "tab:recon-det") |> print()
+
+  mk_mc <- function(m, g) {
+    bind_rows(m |> transmute(pop, History = hist_lab[model], Year = sprintf("%d [%d, %d]", d, d_lo_q, d_hi_q),
+                             Loss = "", QAIC),
+              g |> filter(threshold == "q50") |>
+                transmute(pop, History = "Loss of large individuals + pulse",
+                          Year = if ("pulse_lo_q" %in% names(g)) sprintf("%d [%d, %d]", pulse_year, pulse_lo_q, pulse_hi_q) else as.character(pulse_year),
+                          Loss = if ("loss_lo_q" %in% names(g))
+                            sprintf("%d [%d, %d], %s", loss_year, loss_lo_q, loss_hi_q, pc(fraction_lost))
+                            else sprintf("%d, %s", loss_year, pc(fraction_lost)),
+                          QAIC = NA_real_, dq = dQAIC_vs_best_main)) |>
+      group_by(pop) |>
+      mutate(QAIC = ifelse(is.na(QAIC), min(QAIC, na.rm = TRUE) + dq, QAIC),
+             `Delta QAIC` = QAIC - min(QAIC)) |>
+      arrange(match(pop, names(sp_col)), `Delta QAIC`) |> ungroup() |>
+      transmute(Population = ifelse(duplicated(pop), "", pop), History, `Year [95% interval]` = Year,
+                `Loss year, fraction lost` = Loss, QAIC, `Delta QAIC`)
+  }
+  mk_mc(mc, gap) |>
+    tab("Support for the alternative stand histories, with vital rates fitted to 2001--2011. Year indicates the start of the pulse, reset or change in recruitment, with 95\\% profile intervals corrected for overdispersion. The loss threshold is the median size of the first survey.", digits = 1, label = "tab:recon-mc") |> print()
+  if (!is.null(mc15) && !is.null(gap15))
+    mk_mc(mc15, gap15) |>
+      tab("Support for the alternative stand histories, as in Table \\ref{tab:recon-mc}, but with simpler maximum-likelihood vital rates (linear growth, logistic survival, no ceiling or breakage) fitted to all census intervals up to 2015.", digits = 1, label = "tab:recon-mc15") |> print()
+
+  gap |> transmute(Population = pop, Threshold = ifelse(threshold == "q50", "median", "90th percentile"),
+                   `Threshold (cm)` = z_e_cm,
+                   Loss = sprintf("%d [%d, %d]", loss_year, loss_lo_q, loss_hi_q),
+                   Pulse = sprintf("%d [%d, %d]", pulse_year, pulse_lo_q, pulse_hi_q),
+                   `Fraction lost` = pc(fraction_lost), `Delta QAIC vs pulse` = dQAIC_vs_M1,
+                   `Delta QAIC vs best other` = dQAIC_vs_best_main) |>
+    arrange(match(Population, names(sp_col)), Threshold) |>
+    tab("Loss of large individuals followed by a recruitment pulse, using the median and the 90th percentile of the first survey as size thresholds. Negative $\\Delta$QAIC values indicate that the history with a loss is better supported.", digits = 1, label = "tab:recon-gap") |> print()
+  # four histories were fitted (1-30, 27 m and E. zosteroides) and for those in
+  # which the loss-and-pulse history was not fitted.
+  br <- rr("bootstrap_replicates.csv")
+  br |> mutate(Set = ifelse(with_gap, "All four histories", "Loss + pulse not fitted")) |>
+    group_by(pop, Set) |>
+    summarise(Replicates = n(), `Loss + pulse` = ifelse(all(with_gap), as.character(sum(best_model == "gap_q50")), "--"),
+              `Pulse` = sum(best_model == "M1"), Reset = sum(best_model == "M0_dev"),
+              `Change in level` = sum(best_model == "M2"), .groups = "drop") |>
+    arrange(match(pop, names(sp_col)), desc(Set == "All four histories")) |>
+    transmute(Population = ifelse(duplicated(pop), "", pop), `Histories fitted` = Set, Replicates,
+              `Loss + pulse`, Pulse, Reset, `Change in level`) |>
+    tab("Number of uncertainty replicates (posterior draws of the IPM kernel, with the cleared quadrats resampled) in which each history was the best supported. The loss-and-pulse history was only fitted in the first 30 replicates and for the two stands where it was the best history.", digits = 0, label = "tab:recon-unc") |> print()
+  bind_rows(bsg |> transmute(pop, History = "Loss + pulse", Dates = paste0("pulse ", pulse_year, "; loss ", loss_year),
+                             `Fraction lost` = fraction_lost),
+            bs |> transmute(pop, History = "Pulse", Dates = d_M1, `Fraction lost` = ""),
+            bs |> transmute(pop, History = "Reset", Dates = d_M0_dev, `Fraction lost` = "")) |>
+    arrange(match(pop, names(sp_col)), match(History, c("Loss + pulse", "Pulse", "Reset"))) |>
+    transmute(Population = ifelse(duplicated(pop), "", pop), History, `Year, median [95% range]` = Dates, `Fraction lost`) |>
+    tab("Dates implied by each history across the uncertainty replicates in which it was fitted (median and 95\\% range).", digits = 0, label = "tab:recon-uncdates") |> print()
+
+  pctl |> transmute(Kernel = sub("^M0_dev", "Developing-stand kernel", sub("^M0_old \\(old-stand kernel\\)", "Old-stand kernel", kernel)), `Structure(s) fitted` = target,
+                  `Start year [95% interval]` = sprintf("%d [%d, %d]", d_hat, d_lo, d_hi),
+                  `Age in 2001` = age_hat, `Contains truth` = ifelse(pass, "yes", "no")) |>
+    tab("Validation of the reconstruction on the cleared quadrats, whose true start is the settlement after June 1994.", label = "tab:recon-pc") |> print()
+  pcm |> transmute(History = hist_lab[model], `Start year [95% interval]` = sprintf("%d [%d, %d]", d, d_lo, d_hi),
+                   AIC, `Delta AIC` = dAIC) |>
+    tab("Support for the alternative histories on the cleared quadrats, fitting the 2001, 2008 and 2015 size structures jointly.", digits = 1, label = "tab:recon-pcm") |> print()
+  if (!is.null(A2))
+    A2 |> transmute(History = sub("A2 = ([0-9]+)", "\\1 years", sub("^M0_dev", "Reset, developing-stand kernel", model)), `Year [95% interval]` = sprintf("%d [%d, %d]", d, d_lo, d_hi),
+                    `Delta AIC vs 35 years` = dAIC_vs_best) |>
+      tab("Sensitivity of the reset at 27 m to the stand age at which the developing-stand kernel reaches the old-stand kernel (35 years in the main analysis).", digits = 1, label = "tab:recon-sens") |> print()
+} else note_missing()
+```
+
+```{r recon-unc-text}
+# ranking at 50 m when the reset with the developing-stand kernel is excluded.
+unc_txt <- tryCatch({
+  g  <- function(p, col) gsub("-", "–", bsg[[col]][bsg$pop == p])
+  b  <- function(p, col) gsub("-", "–", bs[[col]][bs$pop == p])
+  nb <- function(p, set, m) sum(br$pop == p & br$with_gap == set & br$best_model == m)
+  ng <- function(p, set) sum(br$pop == p & br$with_gap == set)
+  P27 <- "G. montagnei 27m"; P50 <- "G. montagnei 50m"; PZ <- "E. zosteroides 50m"
+  sprintf(paste(
+    "**Uncertainty in the vital rates.** The results were robust to uncertainty in the vital rates at 27 m and for",
+    "*G. montagnei* at 50 m, and less so for *E. zosteroides* (Tables \\ref{tab:recon-unc} and \\ref{tab:recon-uncdates}).",
+    "At 27 m, the loss and pulse was the best history in %d of the %d replicates in which it was fitted",
+    "(pulse %s; loss %s; fraction of large individuals lost %s).",
+    "For *G. montagnei* at 50 m, the reset was the best history in %d of %d replicates (median date and 95%% range %s).",
+    "For *E. zosteroides*, the loss and pulse was the best history in %d of %d replicates (pulse %s; loss %s;",
+    "fraction lost %s) and a pulse on an intact stand in %d; in the %d replicates in which the loss was not fitted,",
+    "the pulse was the best history in %d."),
+    nb(P27, TRUE, "gap_q50"), ng(P27, TRUE), g(P27, "pulse_year"), g(P27, "loss_year"), g(P27, "fraction_lost"),
+    sum(br$pop == P50 & br$best_model == "M0_dev"), sum(br$pop == P50), b(P50, "d_M0_dev"),
+    nb(PZ, TRUE, "gap_q50"), ng(PZ, TRUE), g(PZ, "pulse_year"), g(PZ, "loss_year"), g(PZ, "fraction_lost"),
+    nb(PZ, TRUE, "M1"), ng(PZ, FALSE), nb(PZ, FALSE, "M1"))
+}, error = function(e) "")
+ipm_txt <- tryCatch({
+  m50 <- mc |> filter(pop == "G. montagnei 50m")
+  g50 <- gap |> filter(pop == "G. montagnei 50m", threshold == "q50")
+  alt <- bind_rows(m50 |> filter(model != "M0_dev") |>
+                     transmute(lab = hist_lab[model], yr = sprintf("%d [%d–%d]", d, d_lo_q, d_hi_q), QAIC),
+                   tibble(lab = "Loss of large individuals + pulse", yr = "",
+                          QAIC = min(m50$QAIC) + g50$dQAIC_vs_best_main)) |>
+    arrange(QAIC)
+  sprintf(paste("**Reconstruction with the IPM kernel only.** Excluding the reset with the developing-stand kernel, which",
+                "relies on growth transferred from 27 m, the best history for *G. montagnei* at 50 m was a %s in %s,",
+                "followed by a %s ($\\Delta$QAIC %s; Table \\ref{tab:recon-mc})."),
+          tolower(alt$lab[1]), alt$yr[1], tolower(alt$lab[2]), f(alt$QAIC[2] - alt$QAIC[1], 1))
+}, error = function(e) "")
+```
+
+`r unc_txt`
+
+`r ipm_txt`
+
+Figure \ref{fig:standhist} compares the observed size structures with those predicted by the best-supported history and by a recruitment pulse on an intact stand. The support for each history and the dates it implies are summarised in Figure 5 of the main text and in Table \ref{tab:recon-mc}.
+
+```{r recon-fig, fig.cap = "\\label{fig:standhist}Reconstructed stand histories. (a) Observed size structure (grey bars; individuals $\\geq$ 4 cm) at the first published survey and at the last census, with the structure predicted by the best-supported history for each population (solid) and by a recruitment pulse on an intact stand (dashed). Census panels show the individuals tagged in 2001. (b) Recruitment through time under the best-supported history, relative to its maximum; the triangle marks the year of the loss of large individuals, and the shaded band starts in 1989, the first record of \\textit{W. setacea} at Scandola. For \\textit{G. montagnei} at 50 m, the best history is the reset, which depends on growth transferred from 27 m."}
+# Written by Code/PopulationReconstruction.R
+if (have(file.path(rd, "fig5_stand_history.png"))) show_fig(file.path(rd, "fig5_stand_history.png")) else
+  note_missing()
+```
+
+# Software
+
+We conducted all analyses in R (R Core Team 2023). The code to reproduce all analyses, figures and tables is available at XX.
+
+```{r session, results = "asis"}
+si <- sessionInfo()
+pk <- c("brms", "loo", "posterior", "tidyverse", "ggplot2", "knitr")
+pv <- map_chr(pk, ~ as.character(packageVersion(.x)))
+# version installed when this document is knitted (v4 printed 2.20.4 vs 2.22.0).
+if (exists("mgrowth_sp")) pv[pk == "brms"] <- as.character(mgrowth_sp$version$brms)
+cat(sprintf("Analyses were run with %s and the packages %s.\n", si$R.version$version.string,
+            paste(sprintf("%s %s", pk, pv), collapse = ", ")))
+```
+
+# References
+
+Ballesteros E, Sala E, Garrabou J, Zabala M (1998) Community structure and frond size distribution of a deep water stand of *Cystoseira spinosa*. *European Journal of Phycology* 33: 121–128.
+
+Ballesteros E, Garrabou J, Hereu B, Zabala M, Cebrian E, Sala E (2009) Deep-water stands of *Cystoseira zosteroides*. *Estuarine, Coastal and Shelf Science* 82: 477–484.
+
+Burnham KP, Anderson DR (2002) *Model Selection and Multimodel Inference: A Practical Information-Theoretic Approach*, 2nd edn. Springer, New York.
+
+Bürkner P-C (2021) Bayesian item response modeling in R with brms and Stan. *Journal of Statistical Software* 100(5): 1–54.
+
+Easterling MR, Ellner SP, Dixon PM (2000) Size-specific sensitivity: applying integral projection models to size-structured populations. *Ecology* 81: 694–708.
+
+R Core Team (2023) R: a language and environment for statistical computing. R Foundation for Statistical Computing, Vienna.
+
+Vehtari A, Gelman A, Gabry J (2017) Practical Bayesian model evaluation using leave-one-out cross-validation and WAIC. *Statistics and Computing* 27: 1413–1432.
+
+Verlaque M (1990) Végétation marine de la Réserve Naturelle de Scandola (Corse). II. Espèces nouvelles ou rares pour la Corse et la Méditerranée. *Cryptogamie, Algologie* 11: 163–182.

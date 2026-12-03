@@ -1,0 +1,68 @@
+Transitions: old 27 m 1550 | known-age founders 1072 | 50 m montagnei 324 | 50 m zosteroides 613 
+
+(a) Growth (cm/yr) at the same size, known-age vs old 27 m stand
+  size_class n_known-age stand n_old stand growth_cm_yr_known-age stand
+1     (0,10]               209          32                    1.6028708
+2    (10,20]               345         194                    1.6492754
+3    (20,25]               179         418                    1.2318436
+4    (25,30]               175         495                    1.3457143
+5    (30,60]               164         356                    0.7713415
+  growth_cm_yr_old stand
+1             1.57812500
+2             1.06701031
+3             1.08373206
+4             0.70707071
+5             0.01966292
+
+F-test, stand effect on growth at a given size:
+Analysis of Variance Table
+
+Model 1: sizeNext ~ size
+Model 2: sizeNext ~ size * stand
+  Res.Df   RSS Df Sum of Sq      F    Pr(>F)    
+1   2565 13725                                  
+2   2563 13600  2    125.42 11.819 7.777e-06 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+(b) Within the known-age stand (founders only): age vs quadrat canopy
+size + age        AIC 4432.4 
+size + canopy     AIC 4472.5 
+size + age + can. AIC 4434.1 
+                 Estimate   Std. Error   t value     Pr(>|t|)
+(Intercept)  2.6862050433 0.1759014602 15.271079 1.163906e-47
+size         1.0616036003 0.0148265318 71.601614 0.000000e+00
+age         -0.2030268381 0.0316921156 -6.406225 2.255066e-10
+canopy_cm   -0.0004214936 0.0007511206 -0.561153 5.748140e-01
+
+(c) Protocol check, 2005 sampled twice at 50 m: share of individuals (>= 4 cm) smaller than 10 cm
+  G. montagnei    quadrats 0.070 | tagged census 0.065
+  E. zosteroides  quadrats 0.100 | tagged census 0.071
+
+Young kernel coefficients:
+$growth
+(Intercept)        size         age 
+  2.6689455   1.0613242  -0.2095271 
+
+$growth_sd
+ (Intercept)         size 
+-0.631447787  0.004005765 
+
+$surv
+(Intercept)        size         age 
+  4.9670331   0.3504701  -0.5588653 
+
+
+Old 27 m kernel coefficients:
+$growth
+(Intercept)        size 
+  2.3211204   0.9381274 
+
+$growth_sd
+ (Intercept)         size 
+-0.628732044  0.009846808 
+
+$surv
+(Intercept)        size 
+ 1.14815994  0.09074839 
+

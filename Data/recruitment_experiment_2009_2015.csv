@@ -1,0 +1,31 @@
+﻿season pelat;quadrat;treatment;2009;2010;2011;2012;2013;2014;2015;surface (cm2)
+oct-07;A1;control;0;0;0;0;0;0;0;2500
+oct-07;A2;control;0;0;0;0;0;0;0;2500
+oct-07;A3;control;1;0;0;0;0;0;0;2500
+oct-07;C1;Gongolaria removed;0;1;1;0;0;0;0;2500
+oct-07;C2;Gongolaria removed;0;0;0;0;0;0;0;2500
+oct-07;C3;Gongolaria removed;2;0;0;0;0;0;0;2500
+oct-07;W1;Womersleyella removed;1;0;0;2;0;0;0;2500
+oct-07;W2;Womersleyella removed;2;0;0;0;0;0;0;2500
+oct-07;W3;Womersleyella removed;0;0;0;0;0;0;0;2500
+oct-07;CW1;Gong & Wom removed;6;0;0;0;1;1;1;2500
+oct-07;CW2;Gong & Wom removed;3;0;0;0;0;0;0;2500
+oct-07;CW3;Gong & Wom removed;0;0;0;0;0;0;0;2500
+oct-07;P1;New substrate*;11;5;3;2;4;5;4;500
+oct-07;P2;New substrate*;10;5;4;3;8;5;6;500
+oct-07;P3;New substrate*;17;2;1;3;3;5;2;500
+may-08;A1;control;0;0;0;0;0;0;0;2500
+may-08;A2;control;0;0;0;0;0;0;0;2500
+may-08;A3;control;0;1;1;0;0;0;0;2500
+may-08;C1;Gongolaria removed;10;0;0;0;0;0;0;2500
+may-08;C2;Gongolaria removed;2;0;0;4;3;4;2;2500
+may-08;C3;Gongolaria removed;4;0;0;0;0;0;0;2500
+may-08;W1;Womersleyella removed;0;1;1;2;5;6;6;2500
+may-08;W2;Womersleyella removed;8;2;2;2;2;3;4;2500
+may-08;W3;Womersleyella removed;0;3;3;1;1;1;0;2500
+may-08;CW1;Gong & Wom removed;9;6;4;9;10;9;12;2500
+may-08;CW2;Gong & Wom removed;16;12;10;4;5;6;9;2500
+may-08;CW3;Gong & Wom removed;8;9;9;7;7;9;7;2500
+may-08;P1;New substrate*;16;5;4;2;4;5;5;500
+may-08;P2;New substrate*;13;4;3;4;3;4;4;500
+may-08;P3;New substrate*;9;1;3;4;2;1;2;500

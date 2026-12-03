@@ -1,0 +1,2 @@
+old-stand kernel: main IPM (reconstruction_ipm_kernels.rds, posterior mean)
+FR_FIT_TMAX: 2011

@@ -1,0 +1,17 @@
+kernel,target,d_hat,d_lo,d_hi,age_hat,pass
+M0_old (old-stand kernel),2001,1995,1995,1995,6,TRUE
+M0_old (old-stand kernel),2008,1992,1991,1993,16,FALSE
+M0_old (old-stand kernel),2015,1973,1900,1982,42,FALSE
+M0_old (old-stand kernel),joint,1995,1994,1995,6,TRUE
+"M0_dev, in-sample",2001,1995,1995,1995,6,TRUE
+"M0_dev, in-sample",2008,1995,1995,1996,13,TRUE
+"M0_dev, in-sample",2015,1902,1900,1971,113,FALSE
+"M0_dev, in-sample",joint,1995,1995,1995,6,TRUE
+"M0_dev, fold 1 (held-out quadrats)",2001,1995,1994,1995,6,TRUE
+"M0_dev, fold 1 (held-out quadrats)",2008,1995,1988,1995,13,TRUE
+"M0_dev, fold 1 (held-out quadrats)",2015,1900,1900,1976,115,FALSE
+"M0_dev, fold 1 (held-out quadrats)",joint,1995,1994,1995,6,TRUE
+"M0_dev, fold 2 (held-out quadrats)",2001,1995,1995,1995,6,TRUE
+"M0_dev, fold 2 (held-out quadrats)",2008,1996,1988,1996,12,TRUE
+"M0_dev, fold 2 (held-out quadrats)",2015,1936,1900,1973,79,FALSE
+"M0_dev, fold 2 (held-out quadrats)",joint,1996,1995,1996,5,TRUE

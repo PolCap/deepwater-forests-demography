@@ -1,0 +1,2 @@
+old-stand kernel: lm()/glm() refit
+FR_FIT_TMAX: 2015
